@@ -1,3 +1,4 @@
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -10,10 +11,12 @@ export const createApp = () => {
   const app = express();
 
   app.disable("x-powered-by");
+  // Behind a proxy (the website's /api rewrite, a load balancer): read the real client IP for rate limits.
+  app.set("trust proxy", env.trustProxy);
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(cookieParser());
   app.use(morgan(isProduction ? "combined" : "dev"));
 
   app.get("/", (_req, res) => {
