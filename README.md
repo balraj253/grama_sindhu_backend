@@ -69,7 +69,7 @@ Check it's running: `GET http://localhost:4000/api/health`
 | `GEOFENCE_RADIUS_M`  | `500`                   | Agents can log in only within this distance of their registered location |
 | `GEOFENCE_ACCURACY_SLACK_M` | `100`            | Extra metres allowed for GPS inaccuracy (the phone's reported accuracy, up to this much) |
 | `UPGRADE_PRICE_INR`  | `999`                   | Price of upgrading a demo account to a full account                |
-| `PAYMENT_MODE`       | `fake` (`off` in production) | `fake` = test payment screen, no money charged. Always refused in production |
+| `PAYMENT_MODE`       | `fake` (`off` in production) | `fake` = test payment screen, no money charged (anyone can upgrade for free). Off in production unless set |
 
 ## API
 
@@ -97,7 +97,7 @@ Logins (login cookie). Staff log in on the website's `/admin` page with their em
 | `GET /api/agent/me`               | agent                         | `{ profile, devices, maxDevices, geofenceRadiusM, upgrade: { priceInr, available }, serverTime }`. Aadhaar and PAN masked |
 | `POST /api/agent/devices/logout-others` | agent                   | Logs out every other device                   |
 | `POST /api/agent/upgrade/order`   | demo agent                    | Starts an upgrade payment: `{ orderRef, amountPaise, currency, gateway }` |
-| `POST /api/agent/upgrade/confirm` | demo agent                    | `{ orderRef }`. Test payments only (`PAYMENT_MODE=fake`, not production): marks it paid and makes the account full |
+| `POST /api/agent/upgrade/confirm` | demo agent                    | `{ orderRef }`. Test payments only (`PAYMENT_MODE=fake`): marks it paid and makes the account full |
 | `POST /api/auth/change-password`  | logged in                     | `{ currentPassword, newPassword }` (any password: agents 6+ characters, staff 10+); keeps this session, logs out other devices. Rate limited |
 | `GET /api/admin/enquiries`        | admin, mini admin, telecaller | List with `status`, `q`, `assigned`, `page` filters and per-status counts. Telecallers see only enquiries assigned to them |
 | `GET /api/admin/enquiries/:id`    | same                          | One enquiry                                   |

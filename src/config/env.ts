@@ -31,8 +31,9 @@ export const env = {
   /** Price to turn a demo account into a real one, in rupees. */
   upgradePriceInr: toNumber(process.env.UPGRADE_PRICE_INR, 999),
   /**
-   * "fake": a test payment screen that always succeeds (never allowed in production).
+   * "fake": a test payment screen that always succeeds, so anyone can upgrade for free.
    * "off": upgrades are not possible yet. A real gateway (Razorpay) will be added later.
+   * Defaults to "off" in production; set PAYMENT_MODE=fake there only on purpose.
    */
   paymentMode: (process.env.PAYMENT_MODE ?? (nodeEnv === "production" ? "off" : "fake")) as "fake" | "off",
 } as const;

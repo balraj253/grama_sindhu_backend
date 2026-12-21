@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { env, isProduction } from "../config/env.js";
+import { env } from "../config/env.js";
 import { query, withTransaction } from "../db/pool.js";
 import { maskAadhaar } from "../lib/aadhaar.js";
 import { activeDevices, DEVICE_COOKIE, MAX_AGENT_DEVICES } from "../lib/devices.js";
@@ -71,11 +71,12 @@ agentRouter.post("/devices/logout-others", async (req, res) => {
 
 /*
  * Upgrading a demo account to a real one.
- * For now only the test payment ("fake") exists, and never in production; a real gateway (Razorpay) will
- * replace it. With a real gateway the account must only be upgraded after the gateway confirms the
- * payment to the server (signature / webhook), never because the browser says it was paid.
+ * For now only the test payment ("fake") exists. It is off in production unless PAYMENT_MODE=fake is set
+ * on purpose (the owner chose that until Razorpay is added). With a real gateway the account must only be
+ * upgraded after the gateway confirms the payment to the server (signature / webhook), never because the
+ * browser says it was paid.
  */
-const paymentsEnabled = () => env.paymentMode === "fake" && !isProduction;
+const paymentsEnabled = () => env.paymentMode === "fake";
 
 /** POST /api/agent/upgrade/order → starts a payment for the upgrade. */
 agentRouter.post("/upgrade/order", async (req, res) => {
