@@ -169,6 +169,11 @@ Tables (see `migrations/`): `roles`, `users`, `sessions`, `states`, `districts`,
 - Location data comes from the Government of India's Local Government Directory and India Post
   (open data, GODL); see `data/locations/SOURCE.md`.
 
+## Production
+
+Runs on AWS (EC2 + RDS PostgreSQL, Mumbai) at `https://api.gramasindhu.com`, used by the website through its
+`/api` rewrite. Architecture, secrets and the one-command deploy are in [deploy/aws/README.md](deploy/aws/README.md).
+
 ## Project structure
 
 ```
