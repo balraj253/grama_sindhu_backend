@@ -4,11 +4,16 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { requireDbSchema } from "../config/env.js";
 import { closePool, withTransaction, query } from "./pool.js";
+import { ensureAppSchema } from "./schema.js";
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), "migrations");
 
 const main = async () => {
+  const moved = await ensureAppSchema();
+  if (moved.length) console.log(`moved ${moved.length} table(s)/sequence(s) from public to ${requireDbSchema()}: ${moved.join(", ")}`);
+
   await query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name text PRIMARY KEY,
     applied_at timestamptz NOT NULL DEFAULT now()

@@ -2,8 +2,9 @@
 
 REST API for Grama Sindhu, built with **Node.js + Express 5 + TypeScript + PostgreSQL**.
 
-It powers the website's "Enquire now" flow (PIN code check → applicant form) and the staff area at
-`/admin` on the website, where admins, mini admins and telecallers work through the enquiries.
+It powers the website's "Enquire now" flow (PIN code check → applicant form) and the staff area on
+the website, where admins, mini admins and telecallers work through the enquiries. Each role has its
+own login page: `/admin`, `/mini-admin`, `/telecaller` (and `/agent` for agents).
 
 ## Requirements
 
@@ -26,6 +27,13 @@ role with a random password, creates the `grama_sindhu` database and writes `DAT
 Delete the `DATABASE_ADMIN_URL` line afterwards. On a hosted database, create the database yourself
 and set `DATABASE_URL` directly.
 
+All tables and sequences live in their own schema, `gs_prod` (`DB_SCHEMA`), never in `public`. Every
+database connection of the app uses `search_path=gs_prod`, so the SQL in the code and in `migrations/`
+does not name the schema. `npm run db:migrate` first creates the schema and moves anything the app's
+login still owns in `public` into it, in one transaction (rows, indexes, constraints and sequence values
+move with the tables), then applies new migrations. To look at the data in `psql`, run
+`SET search_path = gs_prod;` or write `gs_prod.users`.
+
 `npm run db:seed` (part of `db:setup`) creates the admin login from `ADMIN_EMAIL`. Leave
 `ADMIN_PASSWORD` empty to have a password generated; it is printed **once**, so save it.
 
@@ -40,7 +48,7 @@ Check it's running: `GET http://localhost:4000/api/health`
 | `npm start`                   | Run the compiled server                                                  |
 | `npm run typecheck`           | Type-check without emitting                                              |
 | `npm run db:create`           | Local only: create the database and app login from `DATABASE_ADMIN_URL`  |
-| `npm run db:migrate`          | Apply new SQL files from `migrations/`                                   |
+| `npm run db:migrate`          | Create the `gs_prod` schema (moving tables out of `public`), then apply new SQL files from `migrations/` |
 | `npm run db:import-locations` | Load `data/locations/` (states → villages, PIN codes) into the database  |
 | `npm run db:seed`             | Roles, service areas and the first admin login (safe to re-run)          |
 | `npm run db:setup`            | `db:migrate` + `db:import-locations` + `db:seed`                         |
@@ -58,6 +66,7 @@ Check it's running: `GET http://localhost:4000/api/health`
 | `PORT`               | `4000`                  | HTTP port                                                          |
 | `CORS_ORIGIN`        | `http://localhost:3000` | Comma-separated list of allowed origins                            |
 | `DATABASE_URL`       | –                       | `postgres://USER:PASSWORD@HOST:5432/DATABASE`                      |
+| `DB_SCHEMA`          | `gs_prod`               | Schema that holds all the app's tables (not `public`, see below)   |
 | `DATABASE_ADMIN_URL` | –                       | Superuser login, only for `npm run db:create`                      |
 | `SESSION_TTL_HOURS`  | `12`                    | How long a staff login lasts                                       |
 | `COOKIE_SECURE`      | `true` in production    | Send the login cookie over HTTPS only                              |
@@ -65,11 +74,10 @@ Check it's running: `GET http://localhost:4000/api/health`
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | – | First admin login, created by `npm run db:seed`                |
 | `SERVICE_STATES`     | `Karnataka`             | States where agents are available (used by `db:seed`)              |
 | `AADHAAR_SECRET`     | –                       | Key for encrypting Aadhaar and PAN numbers (32+ random characters). Back it up |
-| `DEMO_TRIAL_MINUTES` | `20`                    | How long a demo agent account can use services                     |
-| `GEOFENCE_RADIUS_M`  | `500`                   | Agents can log in only within this distance of their registered location |
+| `DEMO_TRIAL_MINUTES` | `20`                    | How long a demo ID can use services after paying the application fee |
+| `GEOFENCE_RADIUS_M`  | `3000`                  | Fallback login radius for full accounts. The real value is set on the admin Users page (`app_settings`) |
 | `GEOFENCE_ACCURACY_SLACK_M` | `100`            | Extra metres allowed for GPS inaccuracy (the phone's reported accuracy, up to this much) |
-| `UPGRADE_PRICE_INR`  | `999`                   | Price of upgrading a demo account to a full account                |
-| `PAYMENT_MODE`       | `fake` (`off` in production) | `fake` = test payment screen, no money charged (anyone can upgrade for free). Off in production unless set |
+| `PAYMENT_MODE`       | `fake` (`off` in production) | `fake` = test payment screen, no money charged (anyone can pay the fee and upgrade for free). Off in production unless set |
 
 ## API
 
@@ -84,58 +92,109 @@ Public (rate-limited):
 | `GET /api/locations/villages?taluk=`  | Dropdown: villages of a taluk                                  |
 | `POST /api/enquiries`                 | Submit the applicant form; returns a reference like `GS-26-000001` |
 
-Logins (login cookie). Staff log in on the website's `/admin` page with their email; agents log in on
-`/agent` with their mobile number. Both are rate limited (10 tries per 15 minutes per IP, shared).
+Logins (login cookie). Staff log in with their email on their role's page on the website (`/admin`,
+`/mini-admin` or `/telecaller`); agents log in on `/agent` with their mobile number. Both are rate limited (10 tries per 15 minutes per IP, shared).
 
 | Method & path                     | Who                           | Description                                   |
 | --------------------------------- | ----------------------------- | --------------------------------------------- |
 | `POST /api/auth/login`            | staff                         | `{ email, password }`, sets an httpOnly cookie |
-| `POST /api/auth/agent-login`      | agents                        | `{ phone, password, location: { lat, lng, accuracy }, logoutOtherDevices? }`; accepts `+91`, spaces and dashes in the number. See "Agent accounts" below |
-| `POST /api/auth/agent-signup`     | anyone (per IP: 30 attempts per 15 min, 5 accounts created per hour) | `{ plan: "demo" \| "real", name, phone, email, dateOfBirth, gender, aadhaar, pan, address, stateCode, districtCode, talukCode, villageCode?, pincode, location, password, confirmPassword, consent: true }`. Creates the agent, logs them in, returns `{ next: "home" \| "payment" }` |
+| `POST /api/auth/agent-login`      | agents                        | `{ phone, password, location?: { lat, lng, accuracy }, deviceKind?: "mobile" \| "desktop", logoutOtherDevices? }` (location required for full accounts); accepts `+91`, spaces and dashes in the number. See "Agent accounts" below |
 | `POST /api/auth/logout`           | logged in                     | Ends the session                              |
 | `GET /api/auth/me`                | logged in                     | The current user (staff or agent)             |
-| `GET /api/agent/me`               | agent                         | `{ profile, devices, maxDevices, geofenceRadiusM, upgrade: { priceInr, available }, serverTime }`. Aadhaar and PAN masked |
+| `GET /api/agent/me`               | agent                         | `{ profile, devices, deviceSlots, maxDevices, geofenceRadiusM, trialMinutes, pricing: { gstPercent, applicationFee, walletInr, plans }, membership: { validTill, daysLeft, expired, renewable, renewWindowDays, plans }, paymentsAvailable, payments, serverTime }`. Aadhaar and PAN masked; `pricing.plans` are already priced with the wallet and GST, `membership.plans` are renewal prices |
 | `POST /api/agent/devices/logout-others` | agent                   | Logs out every other device                   |
-| `POST /api/agent/upgrade/order`   | demo agent                    | Starts an upgrade payment: `{ orderRef, amountPaise, currency, gateway }` |
-| `POST /api/agent/upgrade/confirm` | demo agent                    | `{ orderRef }`. Test payments only (`PAYMENT_MODE=fake`): marks it paid and makes the account full |
+| `POST /api/agent/application-fee/order` | demo agent, fee unpaid  | Starts the application fee payment (₹150 + GST): `{ orderRef, amountPaise, totalInr, gstInr, ... }` |
+| `POST /api/agent/upgrade/order`   | demo agent                    | `{ plan: "mobile" \| "desktop" \| "both" \| "premium", name, email, dateOfBirth, gender, aadhaar?, pan?, address, stateCode, districtCode, talukCode, villageCode?, pincode, consent: true }`. Saves the details, then starts the payment: plan price minus wallet, plus GST |
+| `POST /api/agent/renew/order`     | full agent, membership ending within 30 days or ended | `{ plan }`. Starts the renewal payment: full plan price + GST. `409` too early or for a permanent membership |
+| `POST /api/agent/payments/confirm` | agent                        | `{ orderRef }`. Test payments only (`PAYMENT_MODE=fake`): marks it paid and gives it a GST invoice number. Fee: credits the wallet and starts the trial. Upgrade: makes the account full and logs it out everywhere (`{ purpose, invoiceNo, loggedOut }`). Renewal: the new term (`membershipValidTill`, null = permanent); logs out only if the plan changed |
 | `POST /api/auth/change-password`  | logged in                     | `{ currentPassword, newPassword }` (any password: agents 6+ characters, staff 10+); keeps this session, logs out other devices. Rate limited |
-| `GET /api/admin/enquiries`        | admin, mini admin, telecaller | List with `status`, `q`, `assigned`, `page` filters and per-status counts. Telecallers see only enquiries assigned to them |
+| `GET /api/admin/enquiries`        | admin, mini admin, telecaller | List with `status`, `q`, `assigned`, `page`, `pageSize` filters and per-status counts. Telecallers see only enquiries assigned to them. Each enquiry includes `demoId` once a demo ID is made for it, plus `demoAccountType` (`demo`/`real`), `demoPlan` and `upgradeInr` (upgrade amount paid, with GST) |
+| `GET /api/admin/enquiries/:id/account` | same                     | The enquiry's agent account and its paid payments: `{ account: null }` without a demo ID, else `{ account: { agentId, accountType, plan, isActive, applicationFeePaidAt, trialEndsAt, upgradedAt, membershipValidTill, payments: [{ purpose, plan, invoiceNo, paidAt, priceInr, walletUsedInr, gstInr, totalInr }] } }`. Telecallers: only their assigned enquiries (`404` otherwise) |
 | `GET /api/admin/enquiries/:id`    | same                          | One enquiry                                   |
 | `PATCH /api/admin/enquiries/:id`  | same                          | `{ status?, notes?, assignedTo? }`; only admins and mini admins can assign |
+| `POST /api/admin/enquiries/assign` | admin, mini admin            | Bulk assign: `{ ids: number[] (1-500), assignedTo: staffId \| null }`; returns `{ updated }` |
+| `POST /api/admin/enquiries/:id/demo-id` | admin, mini admin, the assigned telecaller | Creates a demo agent login from the enquiry (name, mobile, email if free, area) with the next `GSDID` ID and the default password (first name + `@123`); marks the enquiry `converted`. Returns `{ login: { demoId, name, phone, password, language, trialMinutes }, enquiry }` once. `409` if the enquiry already has one (`demo_exists`) or the mobile number is already a user (`phone_taken`) |
+| `POST /api/admin/enquiries/:id/demo-id/reset-password` | same | Resets that demo login to the default password (telecallers only while it is still a demo account); logs it out everywhere; returns `{ login }` |
 | `GET /api/admin/staff`            | admin, mini admin             | Active staff, for assigning                   |
 | `GET /api/admin/users`            | admin, mini admin             | Users page: `role`, `status` (all/active/inactive), `q`, `page` filters, per-role counts and the roles you may give |
-| `POST /api/admin/users`           | same                          | `{ name, email?, phone?, role }`; returns the new password once |
-| `PATCH /api/admin/users/:id`      | same                          | `{ name?, email?, phone?, role?, isActive?, resetLocation? }`; deactivating logs them out everywhere. `resetLocation` clears an agent's registered location so their next login saves a new one |
-| `POST /api/admin/users/:id/reset-password` | same                 | New password, returned once; logs them out everywhere |
+| `POST /api/admin/users`           | same                          | `{ name, email?, phone?, role }`; the password is the default (first name + `@123`), returned once |
+| `GET /api/admin/users/:id/details` | same                         | `{ user, agent }`: for agents their profile, area, masked Aadhaar/PAN, wallet, fee/trial/upgrade dates, own login radius, centre, devices and payments |
+| `PATCH /api/admin/users/:id`      | same                          | `{ name?, email?, phone?, role?, isActive?, resetLocation? }`, and for agents also `dateOfBirth?, gender?, address?, stateCode?+districtCode?+talukCode?, villageCode?, pincode?, aadhaar?, pan?, plan? (null = any 2 devices), accountType?, geofenceRadiusM? (null = default)`. Deactivating, or changing the plan or account type, logs them out everywhere. `resetLocation` clears an agent's registered location so their next login saves a new one |
+| `POST /api/admin/users/:id/reset-password` | same                 | `{ password? }`: sets that password (agents 6+ characters, staff 10+), or resets it to the default (first name + `@123`) and returns it once; logs them out everywhere |
+| `GET /api/admin/settings`         | same                          | `{ geofenceRadiusM }`: the login radius for every full account |
+| `PUT /api/admin/settings`         | admin                         | `{ geofenceRadiusM }` (50 to 100000 metres) |
 
 Staff need an email; agents need a mobile number (email optional). Mobile numbers and emails are unique
 across all users (`003_agent_phone_login.sql`). Admins manage every user; mini admins manage only telecallers and agents. Nobody can change their own
 role, deactivate themselves or reset their own password, so the last admin cannot lock everyone out.
 
+**Default passwords.** Passwords the office gives out (new demo IDs, new users, resets) are the person's
+first name + `@123`, e.g. "Ramesh Kumar" → `Ramesh@123` (`defaultPassword` in `src/lib/password.ts`; a
+name with no English letters gives `GramaSindhu@123`). The owner chose this so it can be told over the
+phone. It is easy to guess for anyone who knows the name, so people should change it after logging in.
+The first admin (`npm run db:seed`) and `npm run user:create` still use `ADMIN_PASSWORD` or a random one.
+
 ## Agent accounts (demo and full)
 
 `users.account_type` is `demo` or `real` (`004_agent_signup.sql`). Staff are always `real`.
+Every agent gets an ID `GSDID0001`, `GSDID0002`, ... (`users.agent_code`, from the `agent_id_seq`
+sequence, `005_demo_ids.sql`).
 
-- **Demo sign-up** (`plan: "demo"`): the account can use services for `DEMO_TRIAL_MINUTES`
-  (`trial_ends_at`). After that it must upgrade.
-- **Full sign-up** (`plan: "real"`): the account starts as `demo` with no trial and is waiting for
-  payment. It becomes `real` once the payment is confirmed.
-- **Upgrade**: `upgrade/order` creates a row in `payments`; `upgrade/confirm` marks it paid and sets
-  `account_type = 'real'` and `upgraded_at`. Only the fake test gateway exists so far; a real gateway
+- **No self sign-up.** People apply with the enquiry form ("Apply for demo ID" on the login page). A
+  manager assigns enquiries to telecallers (one by one or in bulk); the telecaller calls the applicant
+  and presses "Create demo ID", which makes the demo login (`signup_type = 'enquiry'`) and shows the
+  mobile number, password and login link once, to send to the applicant.
+- **Application fee** (`006_plans_wallet.sql`): after logging in, a demo ID must pay ₹150 + 18% GST
+  before anything else. The ₹150 goes into the agent's demo wallet (`users.wallet_paise`) and the trial
+  starts: `trial_ends_at` = now + `DEMO_TRIAL_MINUTES`. After that the account must upgrade.
+- **Upgrade plans** (`src/lib/pricing.ts`): `mobile` ₹1,500 (one phone, 2-year membership), `desktop`
+  ₹1,850 (one computer, 2 years), `both` ₹2,699 (one of each, 3 years), `premium` ₹7,000 (two phones and
+  two computers, plus the centre name board; permanent membership; `007_premium_plan.sql`). Paying sets
+  `membership_valid_till` (the last valid day, India date; empty = permanent) and `membership_started_on`;
+  changing the plan on the Users page recounts it from the start of the current term. The agent fills in their details, then pays the plan price minus the wallet,
+  plus 18% GST. Paying sets `account_type = 'real'`, the plan and `upgraded_at`, empties the wallet,
+  clears the centre and logs the agent out; the first full login saves the new centre.
+- **Renewal** (`008_renewal.sql`): from 30 days before the membership ends (and any time after), a full
+  account can renew with any plan at the full plan price + 18% GST (no wallet). The new term follows the
+  old end date without a gap, or starts today if it had already ended; premium makes it permanent. A
+  different plan logs the agent out (device rules changed); the same plan keeps them logged in. Once it
+  has ended the agent can still log in, but the agent site shows the renewal popup and locks services.
+- **Not renewed** (`009_membership_lapse.sql`, `src/lib/membership.ts`): the agent has 2 more days after
+  the end date (`GRACE_DAYS`). After that the account is deactivated (`is_active = false`,
+  `deactivated_reason = 'membership_expired'`) and logged out: at once for its sessions and logins, and by a
+  check at server start and every hour for the Users page. Login then answers
+  `403 { code: "membership_lapsed" }` (only after the right password). Reactivating it on the Users page
+  gives 2 new days from that day (`membership_grace_until`) to log in and renew. Turning an account off by
+  hand records `deactivated_reason = 'office'`.
+- **Demo ID not upgraded** (`010_demo_lapse.sql`, `src/lib/membership.ts`): when the free trial ends the
+  demo ID has 2 days (48 hours, `GRACE_DAYS`) to upgrade; `/agent/me` gives the moment as
+  `profile.upgradeDeadline` and the upgrade popup shows it. After that it is deactivated the same way
+  (`deactivated_reason = 'trial_expired'`), and login answers `403 { code: "demo_lapsed" }`. Reactivating it
+  on the Users page gives 2 new days from that moment (`trial_grace_until`). Demo IDs whose trial had
+  already ended when 010 ran got 2 days from then. A demo ID that has not paid the application fee has no
+  trial yet, so this does not apply to it.
+- **Payments**: every paid payment gets a GST invoice number `GS/2026-27/000001` (`invoice_seq`, per
+  Indian financial year in the text). Only the fake test gateway exists so far; a real gateway
   (e.g. Razorpay) must confirm payments from its signed webhook, never from the browser.
 - **Service endpoints** (still to be built) should use the `requireFullAccess` middleware. It returns
-  `402 { code: "upgrade_required" }` for a demo account whose trial has ended.
+  `402 { code: "fee_required" }` for a demo ID that has not paid the application fee and
+  `402 { code: "upgrade_required" }` for one whose trial has ended, and
+  `402 { code: "membership_expired" }` for a full account whose membership has ended.
 
 Login rules for agents (checked on the server, after the password):
 
-1. **Location.** The browser sends its GPS position (`400 location_required` without it). The first
-   login (or sign-up) saves it as the agent's centre. Later logins more than `GEOFENCE_RADIUS_M` away
-   (plus the GPS accuracy, up to `GEOFENCE_ACCURACY_SLACK_M`) get `403 too_far` with `{ distance, radius }`.
-   An admin can reset the location on the Users page. A browser can fake its location, so this is a
+1. **Location (full accounts only; demo IDs log in from anywhere).** The browser sends its GPS position
+   (`400 location_required` without it). The first full login saves it as the agent's centre. Later
+   logins farther than the agent's own radius, or else the default (admin Users page, `app_settings`,
+   3 km to start; `GEOFENCE_RADIUS_M` if unset), plus the GPS accuracy up to `GEOFENCE_ACCURACY_SLACK_M`,
+   get `403 too_far` with `{ distance, radius }`. An admin can reset the location on the Users page. A browser can fake its location, so this is a
    deterrent, not a guarantee.
-2. **Two devices.** Each browser gets a `gs_device` cookie. If two other devices are already logged in,
-   the login gets `409 device_limit` with the device list; sending `logoutOtherDevices: true` logs
-   them out and continues.
+2. **Devices.** Each browser gets a `gs_device` cookie and is counted as a phone or a computer (from
+   the browser's user agent; a browser can pretend, so this too is a deterrent). A full account logs in
+   only on its plan's devices: one phone, one computer, one of each, or two of each; another kind gets
+   `403 device_not_allowed`. Demo IDs and agents without a plan may use any two devices. When the slot
+   is taken the login gets `409 device_limit` with the device list; sending `logoutOtherDevices: true`
+   logs out the least recently used device of that kind and continues.
 
 Aadhaar and PAN are both encrypted like Aadhaar below (`src/lib/sensitive.ts`), with a lookup HMAC so
 each one can be registered only once.
