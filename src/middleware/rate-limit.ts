@@ -31,17 +31,5 @@ export const enquiryLimiter = limiter(15, 10, "Too many enquiries from this conn
 /** Staff login attempts per IP. */
 export const loginLimiter = limiter(15, 10, "Too many login attempts. Please wait 15 minutes and try again.");
 
-/**
- * Agent sign-up attempts per IP, including ones with mistakes in the form. Generous enough for
- * people fixing typos, but stops someone testing many Aadhaar/PAN/phone numbers to see which are
- * already registered.
- */
-export const signupAttemptLimiter = limiter(15, 30, "Too many sign-up attempts. Please try again later.");
-
-/** Accounts actually created per IP (failed attempts don't count). Several agents may share a connection. */
-export const signupLimiter = limiter(60, 5, "Too many accounts created from this connection. Please try again later.", {
-  skipFailedRequests: true,
-});
-
 /** "Change my password" attempts per IP (stops guessing the current password). */
 export const passwordChangeLimiter = limiter(15, 10, "Too many attempts. Please wait 15 minutes and try again.");

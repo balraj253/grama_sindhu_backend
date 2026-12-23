@@ -1,5 +1,5 @@
 /**
- * Agents may log in only near their centre's registered location (latitude/longitude in users).
+ * Full accounts may log in only near their centre's registered location (latitude/longitude in users).
  * The browser reports the position; GPS can be faked, so this stops casual misuse, not a determined cheat.
  */
 import { z } from "zod";
@@ -25,11 +25,11 @@ export const distanceMetres = (a: { lat: number; lng: number }, b: { lat: number
 };
 
 /**
- * Is `here` within the allowed radius of `centre`? A reading's accuracy adds a little slack
+ * Is `here` within `radius` metres of `centre`? A reading's accuracy adds a little slack
  * (at most GEOFENCE_ACCURACY_SLACK_M), because indoor and laptop positions are often off by a bit.
  */
-export const withinGeofence = (centre: { lat: number; lng: number }, here: GeoPoint) => {
+export const withinGeofence = (centre: { lat: number; lng: number }, here: GeoPoint, radius: number) => {
   const distance = distanceMetres(centre, here);
-  const allowed = env.geofenceRadiusM + Math.min(here.accuracy, env.geofenceAccuracySlackM);
-  return { ok: distance <= allowed, distance: Math.round(distance), radius: env.geofenceRadiusM };
+  const allowed = radius + Math.min(here.accuracy, env.geofenceAccuracySlackM);
+  return { ok: distance <= allowed, distance: Math.round(distance), radius };
 };

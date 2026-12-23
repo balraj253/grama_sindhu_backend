@@ -14,6 +14,8 @@ export const env = {
     .filter(Boolean),
   /** postgres://user:password@host:5432/dbname */
   databaseUrl: process.env.DATABASE_URL ?? "",
+  /** Postgres schema that holds all the app's tables (never `public`). */
+  dbSchema: process.env.DB_SCHEMA || "gs_prod",
   /** How long a staff login lasts. */
   sessionTtlHours: toNumber(process.env.SESSION_TTL_HOURS, 12),
   /** Send the login cookie only over HTTPS (on by default in production). */
@@ -23,13 +25,13 @@ export const env = {
 
   /** Agents: how long a free demo account can use services. */
   demoTrialMinutes: toNumber(process.env.DEMO_TRIAL_MINUTES, 20),
-  /** Agents may log in only within this distance of their registered centre. */
-  geofenceRadiusM: toNumber(process.env.GEOFENCE_RADIUS_M, 500),
+  /**
+   * Full accounts may log in only within this distance of their registered centre. Only a fallback: the
+   * admin sets the real value on the website (app_settings), and can give one agent their own.
+   */
+  geofenceRadiusM: toNumber(process.env.GEOFENCE_RADIUS_M, 3000),
   /** Extra metres allowed for an inaccurate position reading (at most). */
   geofenceAccuracySlackM: toNumber(process.env.GEOFENCE_ACCURACY_SLACK_M, 100),
-
-  /** Price to turn a demo account into a real one, in rupees. */
-  upgradePriceInr: toNumber(process.env.UPGRADE_PRICE_INR, 999),
   /**
    * "fake": a test payment screen that always succeeds, so anyone can upgrade for free.
    * "off": upgrades are not possible yet. A real gateway (Razorpay) will be added later.
@@ -46,4 +48,12 @@ export const requireDatabaseUrl = (): string => {
     throw new Error("DATABASE_URL is not set. Add it to .env (see .env.example).");
   }
   return env.databaseUrl;
+};
+
+/** The app's schema name, checked so it is safe to put in SQL. */
+export const requireDbSchema = (): string => {
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(env.dbSchema) || env.dbSchema === "public") {
+    throw new Error(`DB_SCHEMA "${env.dbSchema}" is not allowed: use lower-case letters, digits and _, and not "public".`);
+  }
+  return env.dbSchema;
 };

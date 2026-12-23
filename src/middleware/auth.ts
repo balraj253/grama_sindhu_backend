@@ -22,15 +22,22 @@ export const loadUser: RequestHandler = async (req, _res, next) => {
 };
 
 /**
- * Requires full access to services: a real account, or a demo account whose free trial has not ended.
+ * Requires full access to services: a real account, or a demo account that paid the application fee and whose
+ * free trial has not ended. A real account whose membership term has ended must renew first.
  * Put this on every service/application endpoint (after requireRole). Answers 402 with code
- * "upgrade_required", which the agent site turns into the "Upgrade your account" popup.
+ * "fee_required", "upgrade_required" or "membership_expired"; the agent site shows the matching popup.
  */
 export const requireFullAccess: RequestHandler = (req, _res, next) => {
   const user = req.user;
   if (!user) throw new HttpError(401, "Please log in.");
+  if (user.accountType === "demo" && !user.feePaid) {
+    throw new HttpError(402, "Pay the application fee to start your free trial.", { code: "fee_required" });
+  }
   if (user.accountType === "demo" && (!user.trialEndsAt || user.trialEndsAt.getTime() <= Date.now())) {
     throw new HttpError(402, "Your free trial has ended. Upgrade your account to continue.", { code: "upgrade_required" });
+  }
+  if (user.membershipExpired) {
+    throw new HttpError(402, "Your membership has expired. Renew it to continue.", { code: "membership_expired" });
   }
   next();
 };

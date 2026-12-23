@@ -1,15 +1,18 @@
 import pg from "pg";
-import { requireDatabaseUrl } from "../config/env.js";
+import { requireDatabaseUrl, requireDbSchema } from "../config/env.js";
 
 // Return BIGINT/COUNT(*) as JS numbers (ids and counts here stay far below 2^53).
 pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
 let pool: pg.Pool | undefined;
 
-/** Shared connection pool, created on first use. */
+/**
+ * Shared connection pool, created on first use. Every connection works in the app's own schema
+ * (DB_SCHEMA, default gs_prod) and only there, so nothing is read from or created in `public`.
+ */
 export const getPool = (): pg.Pool => {
   if (!pool) {
-    pool = new pg.Pool({ connectionString: requireDatabaseUrl(), max: 10 });
+    pool = new pg.Pool({ connectionString: requireDatabaseUrl(), max: 10, options: `-c search_path=${requireDbSchema()}` });
     pool.on("error", (err) => console.error("Postgres pool error:", err));
   }
   return pool;

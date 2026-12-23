@@ -27,6 +27,25 @@ export const verifyPassword = async (password: string, stored: string): Promise<
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 };
 
+/** Ending of every default password. */
+export const DEFAULT_PASSWORD_SUFFIX = "@123";
+/** Used when a name has no English letters (e.g. written in Kannada script). */
+const FALLBACK_NAME = "GramaSindhu";
+
+/**
+ * The default password the office gives out (new demo IDs, new users, password resets): the person's
+ * first name + "@123", e.g. "Ramesh Kumar" → "Ramesh@123". The owner chose this so it can be told
+ * over the phone. It is easy to guess for anyone who knows the name, so people should change it after
+ * logging in; logins are rate limited, and full agent accounts are also tied to their centre's location.
+ */
+export const defaultPassword = (name: string): string => {
+  const words = name.match(/[A-Za-z]+/g) ?? [];
+  // Skip initials such as "K." in "K. Ramesh".
+  const first = words.find((w) => w.length >= 2) ?? words[0] ?? FALLBACK_NAME;
+  const word = first === FALLBACK_NAME ? first : first[0]!.toUpperCase() + first.slice(1).toLowerCase();
+  return `${word}${DEFAULT_PASSWORD_SUFFIX}`;
+};
+
 /** A random password that is easy to type: 4 groups of 5 letters/digits (no look-alike characters). */
 export const generatePassword = (): string => {
   const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
