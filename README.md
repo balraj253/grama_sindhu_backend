@@ -103,7 +103,7 @@ Logins (login cookie). Staff log in with their email on their role's page on the
 | `GET /api/auth/me`                | logged in                     | The current user (staff or agent)             |
 | `GET /api/agent/me`               | agent                         | `{ profile, devices, deviceSlots, maxDevices, geofenceRadiusM, trialMinutes, pricing: { gstPercent, applicationFee, walletInr, plans }, membership: { validTill, daysLeft, expired, renewable, renewWindowDays, plans }, paymentsAvailable, payments, serverTime }`. Aadhaar and PAN masked; `pricing.plans` are already priced with the wallet and GST, `membership.plans` are renewal prices |
 | `POST /api/agent/devices/logout-others` | agent                   | Logs out every other device                   |
-| `POST /api/agent/application-fee/order` | demo agent, fee unpaid  | Starts the application fee payment (₹150 + GST): `{ orderRef, amountPaise, totalInr, gstInr, ... }` |
+| `POST /api/agent/application-fee/order` | demo agent, fee unpaid  | Starts the application fee payment (₹190 + GST): `{ orderRef, amountPaise, totalInr, gstInr, ... }` |
 | `POST /api/agent/upgrade/order`   | demo agent                    | `{ plan: "mobile" \| "desktop" \| "both" \| "premium", name, email, dateOfBirth, gender, aadhaar?, pan?, address, stateCode, districtCode, talukCode, villageCode?, pincode, consent: true }`. Saves the details, then starts the payment: plan price minus wallet, plus GST |
 | `POST /api/agent/renew/order`     | full agent, membership ending within 30 days or ended | `{ plan }`. Starts the renewal payment: full plan price + GST. `409` too early or for a permanent membership |
 | `POST /api/agent/payments/confirm` | agent                        | `{ orderRef }`. Test payments only (`PAYMENT_MODE=fake`): marks it paid and gives it a GST invoice number. Fee: credits the wallet and starts the trial. Upgrade: makes the account full and logs it out everywhere (`{ purpose, invoiceNo, loggedOut }`). Renewal: the new term (`membershipValidTill`, null = permanent); logs out only if the plan changed |
@@ -144,8 +144,8 @@ sequence, `005_demo_ids.sql`).
   manager assigns enquiries to telecallers (one by one or in bulk); the telecaller calls the applicant
   and presses "Create demo ID", which makes the demo login (`signup_type = 'enquiry'`) and shows the
   mobile number, password and login link once, to send to the applicant.
-- **Application fee** (`006_plans_wallet.sql`): after logging in, a demo ID must pay ₹150 + 18% GST
-  before anything else. The ₹150 goes into the agent's demo wallet (`users.wallet_paise`) and the trial
+- **Application fee** (`006_plans_wallet.sql`): after logging in, a demo ID must pay ₹190 + 18% GST
+  (₹224.20) before anything else. The ₹190 goes into the agent's demo wallet (`users.wallet_paise`) and the trial
   starts: `trial_ends_at` = now + `DEMO_TRIAL_MINUTES`. After that the account must upgrade.
 - **Upgrade plans** (`src/lib/pricing.ts`): `mobile` ₹1,500 (one phone, 2-year membership), `desktop`
   ₹1,850 (one computer, 2 years), `both` ₹2,699 (one of each, 3 years), `premium` ₹7,000 (two phones and

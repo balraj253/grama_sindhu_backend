@@ -178,7 +178,7 @@ const createOrder = async (userId: number, purpose: Purpose, q: Quote, plan: Pla
   return { orderRef, purpose, plan, currency: "INR", gateway: "fake", amountPaise: q.totalPaise, ...quoteInr(q) };
 };
 
-/** POST /api/agent/application-fee/order → starts paying the demo ID's application fee (₹150 + GST). */
+/** POST /api/agent/application-fee/order → starts paying the demo ID's application fee (₹190 + GST). */
 agentRouter.post("/application-fee/order", async (req, res) => {
   const user = req.user!;
   if (user.accountType === "real") throw new HttpError(409, "Your account is already a full account.");
@@ -256,7 +256,7 @@ agentRouter.post("/renew/order", async (req, res) => {
 
 /**
  * POST /api/agent/payments/confirm { orderRef } → TEST ONLY: marks the payment paid, with an invoice number.
- * - Application fee: ₹150 goes into the wallet and the free trial starts.
+ * - Application fee: ₹190 goes into the wallet and the free trial starts.
  * - Upgrade: the account becomes full with the chosen plan, the wallet is used up, the registered centre is
  *   cleared (the next login saves it) and the agent is logged out everywhere, to log in again on an allowed device.
  * - Renewal: a new 2 or 3 year term from the old end date (or from today if it has already ended), or permanent
