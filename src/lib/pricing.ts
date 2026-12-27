@@ -1,14 +1,14 @@
 /**
  * Prices (in paise, without GST). GST is added on top of every payment.
  *
- * - Demo ID application fee: ₹150 + GST. The ₹150 goes into the agent's demo wallet.
+ * - Demo ID application fee: ₹190 + GST. The ₹190 goes into the agent's demo wallet.
  * - Upgrade plans decide which devices a full account may use. The wallet is taken off the plan price,
  *   and GST is charged on what is left. "premium" also includes the centre name board.
  */
 import type { PoolClient } from "pg";
 
 export const GST_PERCENT = 18;
-export const APPLICATION_FEE_PAISE = 150_00;
+export const APPLICATION_FEE_PAISE = 190_00;
 
 export type PlanCode = "mobile" | "desktop" | "both" | "premium";
 export const PLAN_CODES = ["mobile", "desktop", "both", "premium"] as const;
